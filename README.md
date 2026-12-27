@@ -6,9 +6,9 @@ Official signed binary releases for **ToneRelay for Android** — stream captura
 - **ToneRelay for Android Product Page:** [https://tonerelay.com/android/](https://tonerelay.com/android/) · [安卓中文官网](https://tonerelay.com/zh/android/)
 - **Android to HomePod Guide:** [EN Tutorial](https://tonerelay.com/android/guides/homepod/) · [中文图文教程](https://tonerelay.com/zh/android/guides/homepod/)
 
-## Latest Stable Version · 最新正式版 2.0.0
+## Latest Stable Version · 最新正式版 2.0.1
 
-- **[Download Android APK 2.0.0 · 下载安卓安装包](https://github.com/saltfish2333/tonerelay4android-releases/releases/download/v2.0.0/ToneRelay-2.0.0.apk)**
+- **[Download Android APK 2.0.1 · 下载安卓安装包](https://github.com/saltfish2333/tonerelay4android-releases/releases/download/v2.0.1/ToneRelay-2.0.1.apk)**
 - [Latest GitHub Release & SHA-256 Checksums · 查看最新发布与校验值](https://github.com/saltfish2333/tonerelay4android-releases/releases/latest)
 
 Try free for 7 continuous days, starting when audio first plays successfully. A permanent license for one Android phone is USD 6.99, paid once with no subscription; applicable taxes are shown at checkout. Buy in the app or through the [Android website](https://tonerelay.com/android/), then enter the activation code. Android and Windows licenses are separate. Refund requests are available within 14 days under the [Android refund policy](https://tonerelay.com/android/refund-policy/); statutory rights remain unaffected.
