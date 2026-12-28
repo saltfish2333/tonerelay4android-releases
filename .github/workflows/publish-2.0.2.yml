@@ -1,0 +1,103 @@
+name: Publish verified Android 2.0.2
+"on":
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-2.0.2.yml, releases/2.0.2/**]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-android-2.0.2
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_REPO: saltfish2333/tonerelay4android-releases
+      TAG: v2.0.2
+      APK: ToneRelay-2.0.2.apk
+      APK_SHA256: 4ad481e56dad6dd02dd90ff9ffe8c74aad9345ece67670fa85c0f476ce1ec993
+    steps:
+      - name: Download frozen release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir payload
+          for file in release.json RELEASE_NOTES.md SHA256SUMS.txt; do
+            curl --fail --location --retry 3 --retry-all-errors --max-time 60 --proto '=https' --tlsv1.2 \
+              "https://raw.githubusercontent.com/$GH_REPO/$GITHUB_SHA/releases/2.0.2/$file" -o "payload/$file"
+          done
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 --proto '=https' --tlsv1.2 \
+            "https://tonerelay.com/downloads/android/2.0.2/$APK" -o "payload/$APK"
+      - name: Verify exact approved artifact
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path('payload')
+          m = json.loads((root / 'release.json').read_text())
+          apk = root / os.environ['APK']
+          assert hashlib.sha256(apk.read_bytes()).hexdigest() == os.environ['APK_SHA256'] == m['sha256']
+          assert apk.stat().st_size == m['sizeBytes'] == 4902371
+          assert m['versionName'] == '2.0.2' and m['versionCode'] == 22
+          assert m['fileName'] == apk.name and m['purchaseEnabled'] is True
+          assert m['licensingEnvironment'] == 'production' and m['minSdk'] == 29
+          assert m['priceCents'] == 699 and m['currency'] == 'USD' and m['channel'] == 'stable'
+          assert m['api'] == 'https://android-api.tonerelay.com' and m['trialHours'] == 168
+          assert m['signingCertificateSha256'] == 'a30f1cdd45ba76f1a01deaf73c69ba29eba968bdb07773b8554daf165dac15c9'
+          assert (root / 'SHA256SUMS.txt').read_text().strip() == m['sha256'] + '  ' + apk.name
+          print('Approved signed APK bytes and release metadata match.')
+          PYTHON
+      - name: Publish stable release with temporary repository token
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_ids="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")"
+          if [[ -z "$release_ids" ]]; then
+            release_id="$(gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$TAG" \
+              -f target_commitish="$GITHUB_SHA" -f name="ToneRelay for Android 2.0.2" \
+              -f body="$(cat payload/RELEASE_NOTES.md)" -F draft=true -F prerelease=false --jq .id)"
+          else
+            [[ "$release_ids" =~ ^[0-9]+$ ]]
+            release_id="$release_ids"
+          fi
+
+          cat > verify_assets.py <<'PYTHON'
+          import hashlib, json, os, sys
+          from pathlib import Path
+
+          release = json.loads(Path('release-state.json').read_text())
+          assert release['tag_name'] == os.environ['TAG'] and not release['prerelease']
+          expected = {os.environ['APK'], 'RELEASE_NOTES.md', 'SHA256SUMS.txt', 'release.json'}
+          received = {asset['name'] for asset in release['assets']}
+          assert received <= expected and len(received) == len(release['assets'])
+          for asset in release['assets']:
+              data = (Path('payload') / asset['name']).read_bytes()
+              assert asset['state'] == 'uploaded' and asset['size'] == len(data)
+              assert asset['digest'] == 'sha256:' + hashlib.sha256(data).hexdigest()
+          missing = expected - received
+          if sys.argv[1] == 'complete' or not release['draft']:
+              assert not missing
+          for name in sorted(missing):
+              print(name)
+          PYTHON
+
+          gh api "repos/$GH_REPO/releases/$release_id" > release-state.json
+          missing="$(python3 verify_assets.py initial)"
+          if [[ -n "$missing" ]]; then
+            while IFS= read -r file; do
+              gh release upload "$TAG" "payload/$file"
+            done <<< "$missing"
+          fi
+          gh api "repos/$GH_REPO/releases/$release_id" > release-state.json
+          python3 verify_assets.py complete
+          if [[ "$(gh api "repos/$GH_REPO/releases/$release_id" --jq .draft)" == true ]]; then
+            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          fi
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" == "$TAG" ]]
